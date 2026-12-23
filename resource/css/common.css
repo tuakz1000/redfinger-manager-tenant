@@ -1,0 +1,51 @@
+/* Common styles */
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.min-vh-100 {
+    min-height: 100vh;
+}
+
+.card {
+    border-radius: 8px;
+}
+
+.card-header {
+    font-weight: 600;
+}
+
+.badge {
+    font-weight: 500;
+}
+
+code {
+    font-size: 0.85em;
+    padding: 2px 6px;
+    background: #f1f3f5;
+    border-radius: 4px;
+}
+
+.table th {
+    font-weight: 600;
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.table td {
+    vertical-align: middle;
+    font-size: 0.875rem;
+}
+
+.btn-group-sm .btn {
+    padding: 0.2rem 0.5rem;
+}
+
+.alert {
+    border-radius: 6px;
+}
+
+.form-label {
+    font-weight: 500;
+    font-size: 0.875rem;
+}

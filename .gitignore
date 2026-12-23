@@ -1,0 +1,30 @@
+# Bí mật / cấu hình cục bộ
+# DB pass + MASTER_LICENSE_KEY
+config.php
+config.local.php
+.env
+
+# Build artifact
+tenant.zip
+*.zip
+
+# Log & runtime
+*.log
+logs/
+cache/
+tmp/
+sessions/
+
+# Dependencies (nếu thêm sau này)
+vendor/
+node_modules/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store
+graphify-out/
