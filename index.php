@@ -67,6 +67,12 @@ switch ($page) {
         include __DIR__ . '/resource/views/admin/layout.php';
         break;
 
+    case 'admin.proxies':
+        auth_require_admin();
+        $view = 'proxies';
+        include __DIR__ . '/resource/views/admin/layout.php';
+        break;
+
     // === Client pages ===
     case 'client.dashboard':
         auth_require_login();

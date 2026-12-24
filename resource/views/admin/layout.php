@@ -48,6 +48,11 @@
                     <i class="bi bi-phone"></i> Thiết bị
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link text-white <?php echo $view === 'proxies' ? 'active' : ''; ?>" href="?page=admin.proxies">
+                    <i class="bi bi-hdd-network"></i> Proxy
+                </a>
+            </li>
             <li class="nav-item mt-3 border-top border-secondary pt-2">
                 <a class="nav-link text-white" href="?page=logout">
                     <i class="bi bi-box-arrow-right"></i> Đăng xuất
