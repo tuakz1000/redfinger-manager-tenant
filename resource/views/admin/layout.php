@@ -44,6 +44,11 @@
                 </a>
             </li>
             <li class="nav-item">
+                <a class="nav-link text-white <?php echo $view === 'changekeys' ? 'active' : ''; ?>" href="?page=admin.changekeys">
+                    <i class="bi bi-key"></i> Quản lý key đổi máy
+                </a>
+            </li>
+            <li class="nav-item">
                 <a class="nav-link text-white <?php echo $view === 'devices' ? 'active' : ''; ?>" href="?page=admin.devices">
                     <i class="bi bi-phone"></i> Thiết bị
                 </a>

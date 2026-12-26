@@ -41,6 +41,10 @@ require_once __DIR__ . '/../../../libs/db.php';
             <div class="modal-body">
                 <div id="cd-alert"></div>
                 <input type="hidden" id="cd-device-id">
+                <div class="mb-3 d-none" id="cd-key-group">
+                    <label class="form-label" for="cd-key">Key đổi máy</label>
+                    <input type="text" class="form-control" id="cd-key" autocomplete="off" placeholder="DM-...">
+                </div>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label">Phiên bản Android</label>
@@ -146,10 +150,14 @@ $(function() {
     loadMyDevices();
 });
 
+var keyRequired = false; // chỉ để hiện ô nhập; master mới là nơi kiểm
+
 function loadMyDevices() {
     $.get('ajaxs/client/devices.php', {action: 'list', _token: csrfToken}, function(res) {
         if (!res.success) { showNotify(res.error, 'Lỗi'); return; }
         var canUpgrade = !!(res.features && res.features.upgrade);
+        keyRequired = !!(res.features && res.features.change_key_required);
+        $('#cd-key-group').toggleClass('d-none', !keyRequired);
         var html = '';
         res.devices.forEach(function(d) {
             var statusBadge = '';
@@ -189,6 +197,7 @@ function showChangeDevice(deviceId, padCode, classifyValue) {
     $('#cd-device-id').val(deviceId);
     $('#cd-pad-code').text(padCode);
     $('#cd-alert').html('');
+    $('#cd-key').val('');
     $('#cd-rom-version').html('<option value="">Đang tải...</option>');
     $('#cd-idc-code').html('<option value="">-- Chọn Android trước --</option>').prop('disabled', true);
     changeCombos = [];
@@ -246,6 +255,12 @@ $('#btn-change-device').on('click', function() {
         return;
     }
 
+    var changeKey = $('#cd-key').val().trim();
+    if (keyRequired && !changeKey) {
+        $('#cd-alert').html('<div class="alert alert-danger">Vui lòng nhập key đổi máy</div>');
+        return;
+    }
+
     showConfirm('Bạn chắc chắn muốn đổi thiết bị?<br>Dữ liệu có thể bị mất!', function() {
         btn.prop('disabled', true).html('<i class="bi bi-hourglass-split"></i> Đang xử lý...');
 
@@ -255,6 +270,7 @@ $('#btn-change-device').on('click', function() {
             idc_code: idcCode,
             rom_version: romVersion,
             lossless: lossless,
+            change_key: changeKey,
             _token: csrfToken
         }, function(res) {
             if (res.success) {
@@ -279,10 +295,12 @@ function showChangeGrant(deviceId, currentGrantee) {
 }
 
 function doLosslessChange(deviceId, padCode) {
-    showConfirm('Xác nhận đổi thiết bị lossless (không mất dữ liệu) cho pad: <strong>' + padCode + '</strong>?', function() {
+    showConfirm('Xác nhận đổi thiết bị lossless (không mất dữ liệu) cho pad: <strong>' + padCode + '</strong>?' +
+        (keyRequired ? '<input type="text" class="form-control mt-2" id="ll-key" autocomplete="off" aria-label="Key đổi máy" placeholder="Nhập key đổi máy">' : ''), function() {
         $.post('ajaxs/client/devices.php', {
             action: 'change_device_lossless',
             device_id: deviceId,
+            change_key: ($('#ll-key').val() || '').trim(),
             _token: csrfToken
         }, function(res) {
             if (res.success) {

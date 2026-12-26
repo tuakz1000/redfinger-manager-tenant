@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../libs/helpers.php';
 require_once __DIR__ . '/../../libs/db.php';
 require_once __DIR__ . '/../../libs/master_client.php';
 require_once __DIR__ . '/../../libs/device_sync.php';
+require_once __DIR__ . '/../../libs/change_keys.php';
 
 auth_require_login();
 
@@ -36,6 +37,7 @@ switch ($action) {
         // Chức năng nâng cao do master bật theo license (mặc định tắt → UI không hiện)
         $lic = MasterClient::call('license.status');
         $features = ($lic['success'] ?? false) ? ($lic['features'] ?? []) : [];
+        $features['change_key_required'] = !empty($features['change_key']) && change_key_enabled();
 
         json_success(['devices' => $devices, 'features' => $features]);
         break;
@@ -78,12 +80,12 @@ switch ($action) {
         );
         if (!$device) json_error('Thiết bị không tồn tại hoặc không thuộc bạn');
 
-        $res = MasterClient::call('devices.change', [
+        $res = change_device_with_key([
             'device_ref' => $device['device_ref'],
             'idc_code' => $idc_code,
             'rom_version' => $rom_version,
             'lossless' => $lossless,
-        ], 'POST');
+        ]);
 
         if ($res['success'] ?? false) {
             db_execute(
@@ -107,12 +109,12 @@ switch ($action) {
         );
         if (!$device) json_error('Thiết bị không tồn tại hoặc không thuộc bạn');
 
-        $res = MasterClient::call('devices.change', [
+        $res = change_device_with_key([
             'device_ref' => $device['device_ref'],
             'idc_code' => $device['idc_code'],
             'rom_version' => $device['rom_version'],
             'lossless' => '1',
-        ], 'POST');
+        ]);
 
         if ($res['success'] ?? false) {
             json_success([], 'Đổi thiết bị lossless thành công');

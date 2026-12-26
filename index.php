@@ -55,6 +55,12 @@ switch ($page) {
         include __DIR__ . '/resource/views/admin/layout.php';
         break;
 
+    case 'admin.changekeys':
+        auth_require_admin();
+        $view = 'changekeys';
+        include __DIR__ . '/resource/views/admin/layout.php';
+        break;
+
     case 'admin.users':
         auth_require_admin();
         $view = 'users';
