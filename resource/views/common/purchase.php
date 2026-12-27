@@ -22,11 +22,26 @@ if (!$link) {
     return;
 }
 
-// Bỏ qua kiểm tra hết hạn link
-
-// Kiểm tra số lần sử dụng
-if ($link['used_count'] >= $link['max_uses']) {
-    echo '<div class="container py-5"><div class="alert alert-warning">Link đã hết lượt sử dụng.</div></div>';
+// Hết hạn hoặc hết lượt → thông báo + nút về trang chủ
+$expired = !empty($link['expires_at']) && strtotime($link['expires_at']) < time();
+if ($expired || $link['used_count'] >= $link['max_uses']) {
+    ?>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Link đã hết lượt sử dụng - <?php echo SITE_NAME; ?></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container py-5 text-center">
+    <div class="alert alert-warning d-inline-block px-5">link này đã hết lượt sử dụng</div>
+    <div><a href="?page=home" class="btn btn-primary">Quay về trang chủ</a></div>
+</div>
+</body>
+</html>
+<?php
     return;
 }
 
