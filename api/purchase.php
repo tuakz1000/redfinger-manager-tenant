@@ -45,6 +45,16 @@ function purchase_renewables($user_id, $link) {
     return $out;
 }
 
+/** Bản cũ chưa có request_id (idempotency khi retry master timeout). */
+function purchase_ensure_schema() {
+    static $done = false;
+    if ($done) return;
+    if (!db_fetch_one("SHOW COLUMNS FROM purchase_history LIKE 'request_id'")) {
+        db_execute("ALTER TABLE purchase_history ADD COLUMN request_id VARCHAR(64) DEFAULT ''");
+    }
+    $done = true;
+}
+
 switch ($action) {
     case 'check':
         // Kiểm tra link hợp lệ + lấy options mua máy từ master
@@ -83,6 +93,7 @@ switch ($action) {
 
     case 'buy':
         csrf_verify();
+        purchase_ensure_schema();
         $token = get_post('token');
         $idc_code = get_post('idc_code');
         $rom_version = get_post('rom_version');
@@ -99,33 +110,46 @@ switch ($action) {
             json_error('Link đã hết hạn');
         }
 
+        // Khóa theo user+link: 2 request song song (double-click) không cùng lọt qua check bên dưới
+        $got = db_fetch_one("SELECT GET_LOCK(?, 20) AS l", ['buy_' . $user_id . '_' . $link['id']], 's');
+        if (empty($got['l'])) json_error('Đang xử lý yêu cầu mua khác, vui lòng thử lại sau ít giây');
+
         // Chống mua trùng trên cùng link
         $existingPurchase = db_fetch_one(
-            "SELECT id FROM purchase_history WHERE user_id = ? AND link_id = ? AND status IN ('pending','pending_device','success')",
+            "SELECT id, status, request_id, order_ref FROM purchase_history
+             WHERE user_id = ? AND link_id = ? AND status IN ('pending','pending_device','success')
+             ORDER BY id DESC LIMIT 1",
             [$user_id, $link['id']], 'ii'
         );
-        if ($existingPurchase) {
+
+        if ($existingPurchase && !($existingPurchase['status'] === 'pending' && $existingPurchase['request_id'] !== '')) {
             json_error('Bạn đã mua trên link này rồi. Vui lòng chờ thiết bị được phân phối.');
         }
 
-        // Atomic reserve: tăng used_count, chỉ thành công nếu chưa vượt max_uses
-        $reserved = db_execute(
-            "UPDATE purchase_links SET used_count = used_count + 1 WHERE token = ? AND status = 1 AND used_count < max_uses",
-            [$token], 's'
-        );
-        if (!$reserved) {
-            json_error('Link không hợp lệ, đã hết lượt sử dụng, hoặc đã hết hạn');
+        if ($existingPurchase) {
+            // Retry sau lỗi timeout: dùng lại đúng request_id, master trả đơn cũ nếu đã mua
+            $history_id = intval($existingPurchase['id']);
+            $request_id = $existingPurchase['request_id'];
+        } else {
+            // Atomic reserve: tăng used_count, chỉ thành công nếu chưa vượt max_uses
+            $reserved = db_execute(
+                "UPDATE purchase_links SET used_count = used_count + 1 WHERE token = ? AND status = 1 AND used_count < max_uses",
+                [$token], 's'
+            );
+            if (!$reserved) {
+                json_error('Link không hợp lệ, đã hết lượt sử dụng, hoặc đã hết hạn');
+            }
+
+            $link = db_fetch_one("SELECT * FROM purchase_links WHERE token = ?", [$token]);
+            if (!$link) json_error('Link không tồn tại');
+
+            $request_id = 'buy-' . bin2hex(random_bytes(12));
+            $history_id = db_insert(
+                "INSERT INTO purchase_history (user_id, link_id, grantee_account, request_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+                [$user_id, $link['id'], $grantee_account, $request_id, now()],
+                'iisss'
+            );
         }
-
-        $link = db_fetch_one("SELECT * FROM purchase_links WHERE token = ?", [$token]);
-        if (!$link) json_error('Link không tồn tại');
-
-        // Ghi lịch sử (pending)
-        $history_id = db_insert(
-            "INSERT INTO purchase_history (user_id, link_id, grantee_account, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
-            [$user_id, $link['id'], $grantee_account, now()],
-            'iiss'
-        );
 
         // === Xử lý cốt lõi: gọi master provision ===
         $res = MasterClient::call('devices.provision', [
@@ -134,20 +158,28 @@ switch ($action) {
             'rom_version' => $rom_version,
             'classify_value' => $link['classify_value'],
             'goods_id' => $link['goods_id'],
+            'request_id' => $request_id,
         ], 'POST');
 
         if (!($res['success'] ?? false)) {
+            $err = $res['error'] ?? 'Unknown error';
+            // Lỗi kết nối (timeout mất response): master CÓ THỂ đã mua → giữ pending + giữ lượt,
+            // user bấm lại sẽ gửi cùng request_id và master trả đơn cũ, không mua lần 2.
+            if (strpos($err, 'Lỗi kết nối master') === 0) {
+                db_execute("UPDATE purchase_history SET error_msg = ? WHERE id = ?", [$err, $history_id], 'si');
+                json_error('Mất kết nối master, đơn có thể đã được tạo. Vui lòng bấm mua lại để kiểm tra (không bị tính 2 lần).');
+            }
             // Rollback link + đánh dấu failed
             db_execute("UPDATE purchase_links SET used_count = used_count - 1 WHERE id = ?", [$link['id']], 'i');
             db_execute(
                 "UPDATE purchase_history SET status = 'failed', error_msg = ? WHERE id = ?",
-                [$res['error'] ?? 'provision_failed', $history_id], 'si'
+                [$err, $history_id], 'si'
             );
-            json_error('Mua máy thất bại: ' . ($res['error'] ?? 'Unknown error'));
+            json_error('Mua máy thất bại: ' . $err);
         }
 
         db_execute(
-            "UPDATE purchase_history SET status = 'pending_device', order_ref = ? WHERE id = ?",
+            "UPDATE purchase_history SET status = 'pending_device', order_ref = ?, error_msg = NULL WHERE id = ?",
             [$res['order_id'] ?? '', $history_id], 'si'
         );
 
@@ -243,6 +275,23 @@ switch ($action) {
             [$user_id, $link['id']], 'ii'
         );
         if (!$purchase) json_error('Không tìm thấy đơn mua');
+
+        // Đơn 'pending' do timeout kết nối master: tra lại master theo request_id (idempotent)
+        // → nếu master đã mua thì lấy order_id và chuyển pending_device; chưa mua thì trả lượt link.
+        if ($purchase['status'] === 'pending' && !empty($purchase['request_id'])) {
+            $r = MasterClient::call('devices.provision', ['request_id' => $purchase['request_id']], 'POST');
+            if ($r['success'] ?? false) {
+                db_execute(
+                    "UPDATE purchase_history SET status = 'pending_device', order_ref = ?, error_msg = NULL WHERE id = ?",
+                    [$r['order_id'] ?? '', $purchase['id']], 'si'
+                );
+                $purchase = db_fetch_one("SELECT * FROM purchase_history WHERE id = ?", [$purchase['id']], 'i') ?: $purchase;
+            } elseif (strpos($r['error'] ?? '', 'Không tìm thấy đơn trước đó') !== false) {
+                db_execute("UPDATE purchase_history SET status = 'failed', error_msg = 'provision_not_created' WHERE id = ?", [$purchase['id']], 'i');
+                db_execute("UPDATE purchase_links SET used_count = used_count - 1 WHERE id = ? AND used_count > 0", [$purchase['link_id']], 'i');
+                $purchase['status'] = 'failed';
+            }
+        }
 
         // Còn chờ máy → kéo master để gán máy ngay khi master cấp xong
         if ($purchase['status'] === 'pending_device') {

@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS `purchase_history` (
   `link_id` INT,
   `device_ref` VARCHAR(100) DEFAULT '' COMMENT 'điền sau khi master phân phối',
   `order_ref` VARCHAR(100) DEFAULT '',
+  `request_id` VARCHAR(64) DEFAULT '' COMMENT 'idempotency key gửi master',
   `grantee_account` VARCHAR(255) DEFAULT '',
   `status` ENUM('pending','pending_device','success','failed') DEFAULT 'pending',
   `error_msg` TEXT,
