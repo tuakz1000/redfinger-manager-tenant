@@ -24,7 +24,7 @@ if (!$link) {
 
 // Hết hạn hoặc hết lượt → thông báo + nút về trang chủ
 $expired = !empty($link['expires_at']) && strtotime($link['expires_at']) < time();
-if ($expired || $link['used_count'] >= $link['max_uses']) {
+if ( $link['used_count'] >= $link['max_uses']) {
     ?>
 <!DOCTYPE html>
 <html lang="vi">
